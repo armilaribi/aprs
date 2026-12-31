@@ -9,6 +9,7 @@ button{font-size:16px;padding:12px;margin:3px 0;width:49%}
 #st{margin:8px 0;font-weight:bold}
 .m{border:1px solid #8886;border-radius:10px;padding:8px;margin:8px 0;overflow-wrap:anywhere}
 .m small{opacity:.7}
+.dist{font-weight:bold;margin:4px 0}
 </style></head><body>
 <button id="con">Conectar</button> <button id="gps">Enviar hora y GPS</button>
 <button id="csv">Descargar CSV</button> <button id="txt">Descargar TXT</button>
@@ -35,6 +36,19 @@ function parse(line){
   }
   return r;
 }
+let here=null;
+function vector(a,b,c,d){
+  const R=Math.PI/180, dl=(d-b)*R, p1=a*R, p2=c*R;
+  const h=Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+  const km=12742*Math.asin(Math.sqrt(h));
+  const g=(Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl))/R+360)%360;
+  return {km,g,rumbo:['N','NE','E','SE','S','SO','O','NO'][Math.round(g/45)%8]};
+}
+function where(el){
+  if(!here){el.textContent='Distancia: esperando GPS del móvil';return}
+  const v=vector(here.latitude,here.longitude,+el.dataset.lat,+el.dataset.lon);
+  el.textContent=`A ${v.km.toFixed(v.km<10?2:1)} km, dirección ${v.rumbo} (${Math.round(v.g)%360}°)`;
+}
 function card(r){
   const d=document.createElement('div'); d.className='m';
   const h=document.createElement('b'); h.textContent=r.origen||'(texto)';
@@ -44,7 +58,10 @@ function card(r){
   if(r.lat){
     const a=document.createElement('a'); a.textContent='Ver en mapa '+r.lat+', '+r.lon;
     a.href=`https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=13/${r.lat}/${r.lon}`;
-    a.target='_blank'; d.append(a);
+    a.target='_blank';
+    const w=document.createElement('div'); w.className='dist';
+    w.dataset.lat=r.lat; w.dataset.lon=r.lon; where(w);
+    d.append(w,a);
   }
   $('list').prepend(d);
 }
@@ -104,4 +121,8 @@ $('del').onclick=()=>{
   if(confirm('¿Borrar todos los mensajes guardados?')){msgs=[];localStorage.removeItem('aprs');$('list').textContent=''}
 };
 msgs.forEach(card);
+if(navigator.geolocation) navigator.geolocation.watchPosition(p=>{
+  here=p.coords; document.querySelectorAll('.dist').forEach(where);
+},e=>{if(e.code==1){here=null;document.querySelectorAll('.dist').forEach(x=>x.textContent='Distancia: permite la ubicación')}},
+{enableHighAccuracy:true,maximumAge:10000});
 </script></body></html>
