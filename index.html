@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APRS móvil v1.9</title>
+<title>APRS móvil v2.0</title>
 <meta name="theme-color" content="#020a1a">
 <style>
 :root{color-scheme:dark}
@@ -28,7 +28,7 @@ ol{margin:8px 0 0;padding-left:28px;font-size:14px;color:#b9d2ee}
 li{margin:4px 0}
 </style></head><body>
 <canvas id="fx" aria-hidden="true"></canvas>
-<h3 style="margin:0 0 8px">APRS móvil <small>v1.9</small></h3>
+<h3 style="margin:0 0 8px">APRS móvil <small>v2.0</small></h3>
 <div class="bar">
 <button id="con"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Conectar</button>
 <button id="gps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Enviar hora y GPS</button>
@@ -197,6 +197,16 @@ async function upload(token){
     const n=rows.length;
     if(!have.size) rows.unshift(HEAD);
     if(rows.length) await call(`${API}/${id}/values/A1:append?valueInputOption=RAW`,{values:rows});
+    // columnas J y K: enlaces a los mapas, también en las filas que ya estaban
+    const pos=(await call(`${API}/${id}/values/E:F?valueRenderOption=UNFORMATTED_VALUE`)).values||[];
+    const links=pos.map((p,i)=>{
+      if(!i) return ['Abrir en Google Maps','Abrir en OpenStreetMap'];
+      const [la,lo]=p;
+      return typeof la=='number'&&typeof lo=='number'?[
+        `https://www.google.com/maps/search/?api=1&query=${la},${lo}`,
+        `https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=13/${la}/${lo}`]:['',''];
+    });
+    if(links.length) await call(`${API}/${id}/values:batchUpdate`,{valueInputOption:'RAW',data:[{range:'J1',values:links}]});
     const a=document.createElement('a'); a.target='_blank'; a.textContent='Abrir hoja';
     a.href=`https://docs.google.com/spreadsheets/d/${id}/edit`;
     say(n?`Añadidas ${n} filas. `:'La hoja ya estaba al día. '); $('st').append(a);
