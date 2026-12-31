@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APRS móvil v2.0</title>
+<title>APRS móvil v2.1</title>
 <meta name="theme-color" content="#020a1a">
 <style>
 :root{color-scheme:dark}
@@ -28,7 +28,7 @@ ol{margin:8px 0 0;padding-left:28px;font-size:14px;color:#b9d2ee}
 li{margin:4px 0}
 </style></head><body>
 <canvas id="fx" aria-hidden="true"></canvas>
-<h3 style="margin:0 0 8px">APRS móvil <small>v2.0</small></h3>
+<h3 style="margin:0 0 8px">APRS móvil <small>v2.1</small></h3>
 <div class="bar">
 <button id="con"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Conectar</button>
 <button id="gps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Enviar hora y GPS</button>
@@ -119,7 +119,9 @@ function render(){
   for(const a of group(msgs)) $('list').prepend(card(a));
 }
 function add(line){
-  const r=parse(line); msgs.push(r); render();
+  const r=parse(line);
+  if(here){r.mlat=+here.latitude.toFixed(5); r.mlon=+here.longitude.toFixed(5)}   // desde dónde se captó
+  msgs.push(r); render();
   try{localStorage.setItem('aprs',JSON.stringify(msgs))}
   catch(e){say('Memoria llena: descarga y borra el historial')}
 }
@@ -198,7 +200,7 @@ async function upload(token){
     if(!have.size) rows.unshift(HEAD);
     if(rows.length) await call(`${API}/${id}/values/A1:append?valueInputOption=RAW`,{values:rows});
     // columnas J y K: enlaces a los mapas, también en las filas que ya estaban
-    const pos=(await call(`${API}/${id}/values/E:F?valueRenderOption=UNFORMATTED_VALUE`)).values||[];
+    const pos=(await call(`${API}/${id}/values/E:I?valueRenderOption=UNFORMATTED_VALUE`)).values||[];
     const links=pos.map((p,i)=>{
       if(!i) return ['Abrir en Google Maps','Abrir en OpenStreetMap'];
       const [la,lo]=p;
@@ -206,7 +208,16 @@ async function upload(token){
         `https://www.google.com/maps/search/?api=1&query=${la},${lo}`,
         `https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=13/${la}/${lo}`]:['',''];
     });
-    if(links.length) await call(`${API}/${id}/values:batchUpdate`,{valueInputOption:'RAW',data:[{range:'J1',values:links}]});
+    // columnas L y M: posición del móvil al recibir y distancia (null = no tocar la celda)
+    const byId=new Map(msgs.map(m=>[m.fecha,m]));
+    const mine=pos.map((p,i)=>{
+      if(!i) return ['Posición del móvil','Distancia (km)'];
+      const [la,lo]=p, m=byId.get(p[4]);
+      if(!m||m.mlat===undefined) return [null,null];
+      const d=typeof la=='number'&&typeof lo=='number'?+vector(m.mlat,m.mlon,la,lo).km.toFixed(3):null;
+      return [`${m.mlat}, ${m.mlon}`,d];
+    });
+    if(links.length) await call(`${API}/${id}/values:batchUpdate`,{valueInputOption:'RAW',data:[{range:'J1',values:links},{range:'L1',values:mine}]});
     const a=document.createElement('a'); a.target='_blank'; a.textContent='Abrir hoja';
     a.href=`https://docs.google.com/spreadsheets/d/${id}/edit`;
     say(n?`Añadidas ${n} filas. `:'La hoja ya estaba al día. '); $('st').append(a);
