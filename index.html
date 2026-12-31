@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APRS móvil v2.3</title>
+<title>APRS móvil v2.4</title>
 <meta name="theme-color" content="#020a1a">
 <style>
 :root{color-scheme:dark}
@@ -28,7 +28,7 @@ ol{margin:8px 0 0;padding-left:28px;font-size:14px;color:#b9d2ee}
 li{margin:4px 0}
 </style></head><body>
 <canvas id="fx" aria-hidden="true"></canvas>
-<h3 style="margin:0 0 8px">APRS móvil <small>v2.3</small></h3>
+<h3 style="margin:0 0 8px">APRS móvil <small>v2.4</small></h3>
 <div class="bar">
 <button id="con"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Conectar</button>
 <button id="gps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Enviar hora y GPS</button>
@@ -316,6 +316,8 @@ async function upload(token){
       pos.forEach((p,i)=>{
         if(!i) return;
         (calls[i]||[]).forEach((c,j)=>{const u=qrz(c); if(u) requests.push(linkCell(sh.sheetId,i,1+j,c,u))});
+        const orig=decode(p[2])['Estación original'], uo=qrz(orig);
+        if(uo) requests.push(linkCell(sh.sheetId,i,13+EXTRA.indexOf('Estación original'),orig,uo));
         const trama=String(p[3]||''), w=webs(trama), e=mails(trama);
         const all=[...w,...e].sort((a,b)=>a.from-b.from);
         if(all.length) requests.push(linkCell(sh.sheetId,i,7,trama,null,all));
