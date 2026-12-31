@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APRS móvil v1.8</title>
+<title>APRS móvil v1.9</title>
 <meta name="theme-color" content="#020a1a">
 <style>
 :root{color-scheme:dark}
@@ -21,12 +21,14 @@ button svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke
 .m>b{color:#6fd0ff;font-size:18px}
 .m small{opacity:.7}
 .m a{color:#62b4ff}
+.maps{display:flex;gap:8px;margin:8px 0}
+.maps a{flex:1;text-align:center;padding:10px 4px;border:1px solid #3d9bff88;border-radius:12px;background:#0b2a5ccc;color:#eaf5ff;text-decoration:none;font-weight:600}
 .dist{font-weight:bold;margin:6px 0;color:#7ff0ff}
 ol{margin:8px 0 0;padding-left:28px;font-size:14px;color:#b9d2ee}
 li{margin:4px 0}
 </style></head><body>
 <canvas id="fx" aria-hidden="true"></canvas>
-<h3 style="margin:0 0 8px">APRS móvil <small>v1.8</small></h3>
+<h3 style="margin:0 0 8px">APRS móvil <small>v1.9</small></h3>
 <div class="bar">
 <button id="con"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Conectar</button>
 <button id="gps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Enviar hora y GPS</button>
@@ -96,11 +98,14 @@ function card(a){
   d.append(el('b',calls),el('small',a.length>1?`  ${a.length} recepciones`:'  1 recepción'));
   const r=[...a].reverse().find(x=>x.lat);   // última posición conocida
   if(r){
-    const link=el('a','Ver en mapa '+r.lat+', '+r.lon);
-    link.href=`https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=13/${r.lat}/${r.lon}`;
-    link.target='_blank';
     const w=el('div'); w.className='dist'; w.dataset.lat=r.lat; w.dataset.lon=r.lon; where(w);
-    d.append(w,link);
+    const maps=el('div'); maps.className='maps';
+    for(const [name,url] of [
+      ['OpenStreetMap',`https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=13/${r.lat}/${r.lon}`],
+      ['Google Maps',`https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lon}`]]){
+      const a=el('a',name); a.href=url; a.target='_blank'; a.rel='noopener'; maps.append(a);
+    }
+    d.append(w,el('div','Coordenadas: '+r.lat+', '+r.lon),maps);
   }
   const x=el('ol'); x.reversed=true;
   for(let i=a.length-1;i>=0;i--){
