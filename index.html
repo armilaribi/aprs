@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>APRS móvil</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px sans-serif;margin:0;padding:12px}
+button{font-size:16px;padding:12px;margin:3px 0;width:49%}
+#st{margin:8px 0;font-weight:bold}
+.m{border:1px solid #8886;border-radius:10px;padding:8px;margin:8px 0;overflow-wrap:anywhere}
+.m small{opacity:.7}
+</style></head><body>
+<button id="con">Conectar</button> <button id="gps">Enviar hora y GPS</button>
+<button id="csv">Descargar CSV</button> <button id="txt">Descargar TXT</button>
+<button id="del">Borrar historial</button>
+<div id="st">Sin conectar. En el walkie: APRS RX y tecla 5.</div>
+<div id="list"></div>
+<script>
+const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',   // móvil -> walkie
+      TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // walkie -> móvil
+const $=id=>document.getElementById(id), say=t=>$('st').textContent=t;
+let msgs=[], toRadio=null, buf='';
+try{msgs=JSON.parse(localStorage.getItem('aprs')||'[]')}catch(e){}
+
+function parse(line){
+  const r={fecha:new Date().toISOString(),origen:'',destino:'',ruta:'',lat:'',lon:'',info:'',trama:line};
+  const m=line.match(/^([^>:]+)>([^,:]+)((?:,[^,:]+)*):(.*)$/);
+  if(!m) return r;
+  r.origen=m[1]; r.destino=m[2]; r.ruta=m[3].slice(1); r.info=m[4];
+  const p=r.info.match(/(\d{2})(\d{2}\.\d{2})([NS]).(\d{3})(\d{2}\.\d{2})([EW])/);
+  if(p){
+    r.lat=((+p[1]+p[2]/60)*(p[3]=='S'?-1:1)).toFixed(5);
+    r.lon=((+p[4]+p[5]/60)*(p[6]=='W'?-1:1)).toFixed(5);
+  }
+  return r;
+}
+function card(r){
+  const d=document.createElement('div'); d.className='m';
+  const h=document.createElement('b'); h.textContent=r.origen||'(texto)';
+  const s=document.createElement('small'); s.textContent='  '+new Date(r.fecha).toLocaleString();
+  const t=document.createElement('div'); t.textContent=r.trama;
+  d.append(h,s,t);
+  if(r.lat){
+    const a=document.createElement('a'); a.textContent='Ver en mapa '+r.lat+', '+r.lon;
+    a.href=`https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=13/${r.lat}/${r.lon}`;
+    a.target='_blank'; d.append(a);
+  }
+  $('list').prepend(d);
+}
+function add(line){
+  const r=parse(line); msgs.push(r); card(r);
+  try{localStorage.setItem('aprs',JSON.stringify(msgs))}
+  catch(e){say('Memoria llena: descarga y borra el historial')}
+}
+function incoming(e){
+  buf+=new TextDecoder().decode(e.target.value);
+  let i;
+  while((i=buf.indexOf('\n'))>=0){
+    const line=buf.slice(0,i).replace(/\r$/,''); buf=buf.slice(i+1);
+    if(line) add(line);
+  }
+}
+$('con').onclick=async()=>{
+  if(!navigator.bluetooth) return say('Este navegador no tiene Bluetooth web: usa Chrome con https');
+  try{
+    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[NUS]});
+    dev.addEventListener('gattserverdisconnected',()=>{toRadio=null;say('Desconectado')});
+    say('Conectando...');
+    const srv=await (await dev.gatt.connect()).getPrimaryService(NUS);
+    const c=await srv.getCharacteristic(TX);
+    buf=''; c.addEventListener('characteristicvaluechanged',incoming);
+    await c.startNotifications();
+    toRadio=await srv.getCharacteristic(RX);
+    say('Conectado. En el walkie pulsa 1 para enviar la trama.');
+  }catch(e){say('Error: '+e.message)}
+};
+$('gps').onclick=()=>{
+  if(!toRadio) return say('Conecta primero');
+  say('Buscando GPS...');
+  navigator.geolocation.getCurrentPosition(async p=>{
+    const d=new Date(), z=n=>String(n).padStart(2,'0');
+    const b=new TextEncoder().encode(`@${z(d.getHours())}${z(d.getMinutes())},${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}\n`);
+    try{
+      for(let i=0;i<b.length;i+=20) await toRadio.writeValue(b.slice(i,i+20));
+      say('Hora y posición enviadas');
+    }catch(e){say('Error al enviar: '+e.message)}
+  },e=>say('GPS: '+e.message),{enableHighAccuracy:true,timeout:30000});
+};
+function download(name,text,type){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type}));
+  a.download=name; a.click();
+}
+const stamp=()=>new Date().toISOString().slice(0,16).replace(/[-:T]/g,'');
+// evita que una hoja de cálculo ejecute como fórmula lo llegado por radio
+const safe=(k,v)=>'"'+((k!='lat'&&k!='lon'&&/^[=+\-@]/.test(v)?"'":'')+v).replace(/"/g,'""')+'"';
+$('csv').onclick=()=>{
+  const k=['fecha','origen','destino','ruta','lat','lon','info','trama'];
+  download(`aprs_${stamp()}.csv`,'\ufeff'+[k.join(','),...msgs.map(m=>k.map(x=>safe(x,m[x])).join(','))].join('\r\n'),'text/csv');
+};
+$('txt').onclick=()=>download(`aprs_${stamp()}.txt`,msgs.map(m=>m.fecha+' '+m.trama).join('\n'),'text/plain');
+$('del').onclick=()=>{
+  if(confirm('¿Borrar todos los mensajes guardados?')){msgs=[];localStorage.removeItem('aprs');$('list').textContent=''}
+};
+msgs.forEach(card);
+</script></body></html>
