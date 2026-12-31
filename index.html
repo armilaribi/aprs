@@ -1,21 +1,40 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APRS móvil</title>
+<title>APRS móvil v1.5</title>
+<meta name="theme-color" content="#020a1a">
 <style>
-:root{color-scheme:light dark}
-body{font:16px sans-serif;margin:0;padding:12px}
-button{font-size:16px;padding:12px;margin:3px 0;width:49%}
-#st{margin:8px 0;font-weight:bold}
-.m{border:1px solid #8886;border-radius:10px;padding:8px;margin:8px 0;overflow-wrap:anywhere}
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{font:16px system-ui,sans-serif;margin:0;padding:14px;background:#020a1a;color:#dcecff;min-height:100vh}
+#fx{position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:.55}
+.panel,.m{background:#06162ecc;border:1px solid #2a7fff55;border-radius:16px;box-shadow:0 0 18px #0a6cff33;backdrop-filter:blur(4px)}
+h3{margin:0 0 12px;font-size:22px;letter-spacing:1px;color:#6fc3ff;text-shadow:0 0 10px #1e90ff}
+h3 small{font-size:13px;opacity:.7}
+.bar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{display:flex;align-items:center;justify-content:center;gap:8px;font:600 15px system-ui,sans-serif;padding:14px 8px;border:1px solid #3d9bff88;border-radius:14px;color:#eaf5ff;background:linear-gradient(160deg,#1565d8cc,#08306bcc)}
+button:active{transform:scale(.97);filter:brightness(1.3)}
+button svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#del{grid-column:1/-1;background:#3a0f22cc;border-color:#ff5c8a77}
+#st{margin:12px 0;padding:10px 14px;font-weight:600;color:#9fd4ff}
+.m{padding:12px 14px;margin:12px 0;overflow-wrap:anywhere}
+.m>b{color:#6fd0ff;font-size:18px}
 .m small{opacity:.7}
-.dist{font-weight:bold;margin:4px 0}
-ol{margin:6px 0 0;font-size:14px;opacity:.8}
+.m a{color:#62b4ff}
+.dist{font-weight:bold;margin:6px 0;color:#7ff0ff}
+ol{margin:8px 0 0;padding-left:28px;font-size:14px;color:#b9d2ee}
+li{margin:4px 0}
 </style></head><body>
-<button id="con">Conectar</button> <button id="gps">Enviar hora y GPS</button>
-<button id="csv">Descargar CSV</button> <button id="txt">Descargar TXT</button>
-<button id="del">Borrar historial</button>
-<div id="st">Sin conectar. En el walkie: APRS RX y tecla 5.</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<h3 style="margin:0 0 8px">APRS móvil <small>v1.5</small></h3>
+<div class="bar">
+<button id="con"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Conectar</button>
+<button id="gps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Enviar hora y GPS</button>
+<button id="csv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M4 15h16M10 4v16"/></svg>Descargar CSV</button>
+<button id="txt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/></svg>Descargar TXT</button>
+<button id="del"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>Borrar historial</button>
+</div>
+<div id="st" class="panel">Sin conectar. En el walkie: APRS RX y tecla 5.</div>
 <div id="list"></div>
 <script>
 const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',
@@ -152,4 +171,25 @@ if(navigator.geolocation) navigator.geolocation.watchPosition(p=>{
   here=p.coords; document.querySelectorAll('.dist').forEach(where);
 },e=>{if(e.code==1){here=null;document.querySelectorAll('.dist').forEach(x=>x.textContent='Distancia: permite la ubicación')}},
 {enableHighAccuracy:true,maximumAge:10000});
+// fondo tipo matrix
+const cv=$('fx'), cx=cv.getContext('2d'), SIZE=16, ABC='01アカサタナハマヤラワ<>/=+*APRS';
+let drops=[], last=0;
+function size(){
+  cv.width=innerWidth; cv.height=innerHeight;
+  drops=Array.from({length:Math.ceil(cv.width/SIZE)},()=>Math.random()*cv.height/SIZE);
+}
+function rain(t){
+  requestAnimationFrame(rain);
+  if(t-last<70) return; last=t;
+  cx.fillStyle='rgba(2,10,26,.12)'; cx.fillRect(0,0,cv.width,cv.height);
+  cx.font=SIZE+'px monospace';
+  drops.forEach((y,i)=>{
+    cx.fillStyle=Math.random()<.08?'#cfefff':'#1e90ff';
+    cx.fillText(ABC[Math.random()*ABC.length|0],i*SIZE,y*SIZE);
+    drops[i]=y*SIZE>cv.height&&Math.random()>.975?0:y+1;
+  });
+}
+let oldW=innerWidth;
+addEventListener('resize',()=>{if(innerWidth!=oldW){oldW=innerWidth;size()}});
+size(); requestAnimationFrame(rain);
 </script></body></html>
