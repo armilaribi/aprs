@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APRS móvil v2.2</title>
+<title>APRS móvil v2.3</title>
 <meta name="theme-color" content="#020a1a">
 <style>
 :root{color-scheme:dark}
@@ -28,7 +28,7 @@ ol{margin:8px 0 0;padding-left:28px;font-size:14px;color:#b9d2ee}
 li{margin:4px 0}
 </style></head><body>
 <canvas id="fx" aria-hidden="true"></canvas>
-<h3 style="margin:0 0 8px">APRS móvil <small>v2.2</small></h3>
+<h3 style="margin:0 0 8px">APRS móvil <small>v2.3</small></h3>
 <div class="bar">
 <button id="con"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Conectar</button>
 <button id="gps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Enviar hora y GPS</button>
@@ -184,7 +184,7 @@ const row=m=>[local(m.fecha),m.origen,m.destino,m.ruta,m.lat?+m.lat:'',m.lon?+m.
 // separa en columnas los datos que van dentro del campo Información
 const EXTRA=['Tipo','Objeto','Estación original','Temperatura tc (°C)','Humedad relativa hrel (%)','Presión (hPa)',
   'Viento dirección (°)','Viento (km/h)','Racha (km/h)','Lluvia 1 h (mm)','Lluvia 24 h (mm)','Lluvia desde medianoche (mm)',
-  'Batería','Sensor','Frecuencia (MHz)','SF','CR','Tensión (V)','Temperatura interna (°C)','Otros datos','Comentario'];
+  'Batería','Sensor','Frecuencia (MHz)','SF','CR','Tensión (V)','Temperatura interna (°C)','Otros datos','Comentario','Web','Correo electrónico'];
 function decode(info){
   const o={}; let s=String(info||''), m;
   const num=v=>/^-?\d+(\.\d+)?$/.test(v||'')?+v:undefined, dec=v=>Math.round(v*10)/10;
@@ -234,6 +234,32 @@ function decode(info){
   o['Otros datos']=other.join(', ');
   return o;
 }
+// direcciones web y de correo dentro de un texto: [{from, to, text, uri}]
+const MAIL=/[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
+const WEB=/(https?:\/\/|www\.)[^\s<>"'\[\]]+|(?<![@\w.-])([a-z0-9-]+\.)+(com|es|org|net|info|eu|radio|cat|de|fr|it|pt|uk|ro)(?![\w.-]*@)\b(\/[^\s<>"'\[\]]*)?/gi;
+function find(text,re,uri){
+  return [...String(text||'').matchAll(re)].map(m=>{
+    const t=m[0].replace(/[.,;:)\]}]+$/,'');
+    return {from:m.index,to:m.index+t.length,text:t,uri:uri(t)};
+  });
+}
+const webs=t=>find(t,WEB,u=>/^https?:/i.test(u)?u:'https://'+u);
+const mails=t=>find(t,MAIL,u=>'mailto:'+u);
+const qrz=call=>/^(?=.*\d)(?=.*[A-Z])[A-Z0-9]{3,7}(-[A-Z0-9]{1,2})?$/i.test(call||'')?'https://www.qrz.com/db/'+call.split('-')[0].toUpperCase():'';
+// celda de texto (nunca fórmula) con enlaces en toda ella o solo en algunos tramos
+function linkCell(sheetId,row,col,text,uri,parts){
+  const cell={userEnteredValue:{stringValue:text}};
+  if(uri) cell.userEnteredFormat={textFormat:{link:{uri}}};
+  else{
+    cell.textFormatRuns=[];
+    for(const l of parts){
+      cell.textFormatRuns.push({startIndex:l.from,format:{link:{uri:l.uri}}});
+      if(l.to<text.length) cell.textFormatRuns.push({startIndex:l.to,format:{}});
+    }
+  }
+  return {updateCells:{start:{sheetId,rowIndex:row,columnIndex:col},rows:[{values:[cell]}],
+    fields:'userEnteredValue,'+(uri?'userEnteredFormat.textFormat.link':'textFormatRuns')}};
+}
 async function upload(token){
   const call=async(url,body)=>{
     const r=await fetch(url,{method:body?'POST':'GET',body:body&&JSON.stringify(body),
@@ -273,7 +299,10 @@ async function upload(token){
     // desde la columna N: datos separados (se calculan para todas las filas)
     const extra=pos.map((p,i)=>{
       if(!i) return EXTRA;
-      const o=decode(p[2]); return EXTRA.map(k=>o[k]??'');
+      const o=decode(p[2]);
+      o.Web=webs(p[3]).map(l=>l.text).join(' ');
+      o['Correo electrónico']=mails(p[3]).map(l=>l.text).join(' ');
+      return EXTRA.map(k=>o[k]??'');
     });
     if(links.length){
       // la hoja nueva solo trae 26 columnas: ampliar si hace falta
@@ -281,6 +310,20 @@ async function upload(token){
       const missing=13+EXTRA.length-sh.gridProperties.columnCount;
       if(missing>0) await call(`${API}/${id}:batchUpdate`,{requests:[{appendDimension:{sheetId:sh.sheetId,dimension:'COLUMNS',length:missing}}]});
       await call(`${API}/${id}/values:batchUpdate`,{valueInputOption:'RAW',data:[{range:'J1',values:links},{range:'L1',values:mine},{range:'N1',values:extra}]});
+      // hipervínculos: QRZ en origen y destino, webs y correos de la trama
+      const calls=(await call(`${API}/${id}/values/B:C`)).values||[];
+      const requests=[];
+      pos.forEach((p,i)=>{
+        if(!i) return;
+        (calls[i]||[]).forEach((c,j)=>{const u=qrz(c); if(u) requests.push(linkCell(sh.sheetId,i,1+j,c,u))});
+        const trama=String(p[3]||''), w=webs(trama), e=mails(trama);
+        const all=[...w,...e].sort((a,b)=>a.from-b.from);
+        if(all.length) requests.push(linkCell(sh.sheetId,i,7,trama,null,all));
+        [w,e].forEach((list,j)=>{
+          if(list.length) requests.push(linkCell(sh.sheetId,i,13+EXTRA.length-2+j,list.map(l=>l.text).join(' '),list[0].uri));
+        });
+      });
+      if(requests.length) await call(`${API}/${id}:batchUpdate`,{requests});
     }
     const a=document.createElement('a'); a.target='_blank'; a.textContent='Abrir hoja';
     a.href=`https://docs.google.com/spreadsheets/d/${id}/edit`;
