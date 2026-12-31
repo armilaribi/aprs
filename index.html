@@ -10,6 +10,7 @@ button{font-size:16px;padding:12px;margin:3px 0;width:49%}
 .m{border:1px solid #8886;border-radius:10px;padding:8px;margin:8px 0;overflow-wrap:anywhere}
 .m small{opacity:.7}
 .dist{font-weight:bold;margin:4px 0}
+ol{margin:6px 0 0;font-size:14px;opacity:.8}
 </style></head><body>
 <button id="con">Conectar</button> <button id="gps">Enviar hora y GPS</button>
 <button id="csv">Descargar CSV</button> <button id="txt">Descargar TXT</button>
@@ -49,21 +50,31 @@ function where(el){
   const v=vector(here.latitude,here.longitude,+el.dataset.lat,+el.dataset.lon);
   el.textContent=`A ${v.km.toFixed(v.km<10?2:1)} km, dirección ${v.rumbo} (${Math.round(v.g)%360}°)`;
 }
+const groups=new Map();   // trama -> tarjeta y horas de cada recepción
 function card(r){
-  const d=document.createElement('div'); d.className='m';
-  const h=document.createElement('b'); h.textContent=r.origen||'(texto)';
-  const s=document.createElement('small'); s.textContent='  '+new Date(r.fecha).toLocaleString();
-  const t=document.createElement('div'); t.textContent=r.trama;
-  d.append(h,s,t);
-  if(r.lat){
-    const a=document.createElement('a'); a.textContent='Ver en mapa '+r.lat+', '+r.lon;
-    a.href=`https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=13/${r.lat}/${r.lon}`;
-    a.target='_blank';
-    const w=document.createElement('div'); w.className='dist';
-    w.dataset.lat=r.lat; w.dataset.lon=r.lon; where(w);
-    d.append(w,a);
+  let g=groups.get(r.trama);
+  if(!g){
+    const d=document.createElement('div'); d.className='m';
+    const h=document.createElement('b'); h.textContent=r.origen||'(texto)';
+    const s=document.createElement('small');
+    const t=document.createElement('div'); t.textContent=r.trama;
+    d.append(h,s,t);
+    if(r.lat){
+      const a=document.createElement('a'); a.textContent='Ver en mapa '+r.lat+', '+r.lon;
+      a.href=`https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=13/${r.lat}/${r.lon}`;
+      a.target='_blank';
+      const w=document.createElement('div'); w.className='dist';
+      w.dataset.lat=r.lat; w.dataset.lon=r.lon; where(w);
+      d.append(w,a);
+    }
+    const x=document.createElement('ol'); x.reversed=true; d.append(x);
+    g={d,s,x,n:0}; groups.set(r.trama,g);
   }
-  $('list').prepend(d);
+  g.n++;
+  g.s.textContent=g.n>1?`  ${g.n} recepciones`:'  1 recepción';
+  const li=document.createElement('li'); li.textContent=new Date(r.fecha).toLocaleString();
+  g.x.prepend(li);
+  $('list').prepend(g.d);   // la última recibida queda arriba
 }
 function add(line){
   const r=parse(line); msgs.push(r); card(r);
@@ -118,7 +129,7 @@ $('csv').onclick=()=>{
 };
 $('txt').onclick=()=>download(`aprs_${stamp()}.txt`,msgs.map(m=>m.fecha+' '+m.trama).join('\n'),'text/plain');
 $('del').onclick=()=>{
-  if(confirm('¿Borrar todos los mensajes guardados?')){msgs=[];localStorage.removeItem('aprs');$('list').textContent=''}
+  if(confirm('¿Borrar todos los mensajes guardados?')){msgs=[];localStorage.removeItem('aprs');groups.clear();$('list').textContent=''}
 };
 msgs.forEach(card);
 if(navigator.geolocation) navigator.geolocation.watchPosition(p=>{
