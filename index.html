@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APRS móvil v2.4</title>
+<title>APRS móvil v2.5</title>
 <meta name="theme-color" content="#020a1a">
 <style>
 :root{color-scheme:dark}
@@ -15,6 +15,10 @@ h3 small{font-size:13px;opacity:.7}
 button{display:flex;align-items:center;justify-content:center;gap:8px;font:600 15px system-ui,sans-serif;padding:14px 8px;border:1px solid #3d9bff88;border-radius:14px;color:#eaf5ff;background:linear-gradient(160deg,#1565d8cc,#08306bcc)}
 button:active{transform:scale(.97);filter:brightness(1.3)}
 button svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h3{display:flex;align-items:center;gap:8px}
+#bt{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;letter-spacing:0;text-shadow:none;padding:6px 10px;border:1px solid currentColor;border-radius:20px;background:#06162ecc}
+#bt svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#bt.off{color:#ff6b7d}#bt.wait{color:#ffd166}#bt.on{color:#4dff9a;box-shadow:0 0 10px #4dff9a66}
 #del{grid-column:1/-1;background:#3a0f22cc;border-color:#ff5c8a77}
 #st{margin:12px 0;padding:10px 14px;font-weight:600;color:#9fd4ff}
 .m{padding:12px 14px;margin:12px 0;overflow-wrap:anywhere}
@@ -28,10 +32,11 @@ ol{margin:8px 0 0;padding-left:28px;font-size:14px;color:#b9d2ee}
 li{margin:4px 0}
 </style></head><body>
 <canvas id="fx" aria-hidden="true"></canvas>
-<h3 style="margin:0 0 8px">APRS móvil <small>v2.4</small></h3>
+<h3 style="margin:0 0 8px">APRS móvil <small>v2.5</small><span id="bt" class="off" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg><span id="bttx">Desconectado</span></span></h3>
 <div class="bar">
 <button id="con"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Conectar</button>
 <button id="gps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Enviar hora y GPS</button>
+<button id="all"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Pedir tramas</button>
 <button id="csv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M4 15h16M10 4v16"/></svg>Descargar CSV</button>
 <button id="txt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/></svg>Descargar TXT</button>
 <button id="doc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9M12 21v-9M8.5 15L12 11.5 15.5 15"/></svg>Google Sheets</button>
@@ -118,7 +123,14 @@ function render(){
   $('list').textContent='';
   for(const a of group(msgs)) $('list').prepend(card(a));
 }
+let asked=null;   // mientras llega la respuesta a «Pedir tramas»
 function add(line){
+  if(asked){
+    asked.total++;
+    const n=asked.have.get(line)||0;
+    if(n){asked.have.set(line,n-1); return}   // ya estaba guardada
+    asked.fresh++;
+  }
   const r=parse(line);
   if(here){r.mlat=+here.latitude.toFixed(5); r.mlon=+here.longitude.toFixed(5)}   // desde dónde se captó
   msgs.push(r); render();
@@ -133,19 +145,35 @@ function incoming(e){
     if(line) add(line);
   }
 }
+function btState(c){
+  $('bt').className=c; $('bttx').textContent={off:'Desconectado',wait:'Conectando',on:'Conectado'}[c];
+}
 $('con').onclick=async()=>{
   if(!navigator.bluetooth) return say('Este navegador no tiene Bluetooth web: usa Chrome con https');
   try{
     const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[NUS]});
-    dev.addEventListener('gattserverdisconnected',()=>{toRadio=null;say('Desconectado')});
-    say('Conectando...');
+    dev.addEventListener('gattserverdisconnected',()=>{toRadio=null;btState('off');say('Desconectado')});
+    say('Conectando...'); btState('wait');
     const srv=await (await dev.gatt.connect()).getPrimaryService(NUS);
     const c=await srv.getCharacteristic(TX);
     buf=''; c.addEventListener('characteristicvaluechanged',incoming);
     await c.startNotifications();
     toRadio=await srv.getCharacteristic(RX);
-    say('Conectado. En el walkie pulsa 1 para enviar la trama.');
-  }catch(e){say('Error: '+e.message)}
+    btState('on'); say('Conectado. Las tramas llegan solas.');
+  }catch(e){toRadio=null; btState('off'); say('Error: '+e.message)}
+};
+$('all').onclick=async()=>{
+  if(!toRadio) return say('Conecta primero');
+  if(asked) return;
+  const have=new Map(), since=Date.now()-3600e3;
+  for(const m of msgs) if(Date.parse(m.fecha)>since) have.set(m.trama,(have.get(m.trama)||0)+1);
+  asked={have,total:0,fresh:0}; say('Pidiendo tramas...');
+  try{await toRadio.writeValue(new TextEncoder().encode('?\n'))}
+  catch(e){asked=null; return say('Error al pedir: '+e.message)}
+  setTimeout(()=>{
+    say(asked.total?`Recibidas ${asked.total} tramas, ${asked.fresh} nuevas`:'Sin respuesta: revisa que el walkie tenga APRS RX 1.6 y tramas guardadas');
+    asked=null;
+  },8000);
 };
 $('gps').onclick=()=>{
   if(!toRadio) return say('Conecta primero');
