@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APRS móvil v2.5</title>
+<title>APRS móvil v2.6</title>
 <meta name="theme-color" content="#020a1a">
 <style>
 :root{color-scheme:dark}
@@ -19,6 +19,9 @@ h3{display:flex;align-items:center;gap:8px}
 #bt{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;letter-spacing:0;text-shadow:none;padding:6px 10px;border:1px solid currentColor;border-radius:20px;background:#06162ecc}
 #bt svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #bt.off{color:#ff6b7d}#bt.wait{color:#ffd166}#bt.on{color:#4dff9a;box-shadow:0 0 10px #4dff9a66}
+#sent{display:flex;align-items:center;gap:10px;padding:10px 14px;margin:12px 0;color:#ffd166}
+#sent.ok{color:#4dff9a}
+#sent svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #del{grid-column:1/-1;background:#3a0f22cc;border-color:#ff5c8a77}
 #st{margin:12px 0;padding:10px 14px;font-weight:600;color:#9fd4ff}
 .m{padding:12px 14px;margin:12px 0;overflow-wrap:anywhere}
@@ -32,7 +35,7 @@ ol{margin:8px 0 0;padding-left:28px;font-size:14px;color:#b9d2ee}
 li{margin:4px 0}
 </style></head><body>
 <canvas id="fx" aria-hidden="true"></canvas>
-<h3 style="margin:0 0 8px">APRS móvil <small>v2.5</small><span id="bt" class="off" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg><span id="bttx">Desconectado</span></span></h3>
+<h3 style="margin:0 0 8px">APRS móvil <small>v2.6</small><span id="bt" class="off" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg><span id="bttx">Desconectado</span></span></h3>
 <div class="bar">
 <button id="con"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Conectar</button>
 <button id="gps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Enviar hora y GPS</button>
@@ -44,6 +47,7 @@ li{margin:4px 0}
 <button id="del"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>Borrar historial</button>
 </div>
 <div id="st" class="panel">Sin conectar. En el walkie: APRS RX y tecla 5.</div>
+<div id="sent" class="panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span id="senttx">Hora y GPS: sin enviar a la radio</span></div>
 <div id="list"></div>
 <script>
 const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',
@@ -184,6 +188,8 @@ $('gps').onclick=()=>{
     try{
       for(let i=0;i<b.length;i+=20) await toRadio.writeValue(b.slice(i,i+20));
       say('Hora y posición enviadas');
+      $('sent').className='panel ok';
+      $('senttx').textContent=`Enviado a la radio a las ${z(d.getHours())}:${z(d.getMinutes())} · GPS ${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)} (±${Math.round(p.coords.accuracy)} m)`;
     }catch(e){say('Error al enviar: '+e.message)}
   },e=>say('GPS: '+e.message),{enableHighAccuracy:true,timeout:30000});
 };
